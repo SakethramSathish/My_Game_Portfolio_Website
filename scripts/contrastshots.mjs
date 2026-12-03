@@ -1,0 +1,15 @@
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+await p.goto('http://localhost:4173/', { waitUntil: 'networkidle' });
+await p.waitForFunction(() => !document.body.classList.contains('is-booting'), null, { timeout: 40000 });
+await p.waitForTimeout(2200);
+await p.screenshot({ path: 'shots/prod/pal-01-hero.png' });
+await p.evaluate(() => document.getElementById('skills')?.scrollIntoView({ behavior: 'instant' }));
+await p.waitForTimeout(1300);
+await p.screenshot({ path: 'shots/prod/pal-02-skills.png' });
+await p.evaluate(() => document.getElementById('footer')?.scrollIntoView({ behavior: 'instant' }) ?? scrollTo(0, document.body.scrollHeight));
+await p.waitForTimeout(1200);
+await p.screenshot({ path: 'shots/prod/pal-03-footer.png' });
+await b.close();
+console.log('shots ok');
