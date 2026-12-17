@@ -1,6 +1,6 @@
 /*
  * Verifies this round's changes against the rendered page:
- *   1  the repo count is 37 and now also appears in the about-section SYSTEM LOG
+ *   1  the repo count is 48 and now also appears in the about-section SYSTEM LOG
  *   2  "Palette Audit" is gone from the DOM *and* from the shipped bundle
  *   3  no native cursor painted on top of the pixel sprite over a skill row
  *   4  the right-hand minimap names the section you just arrived at, then hides it
@@ -17,7 +17,9 @@ import { execFileSync } from 'node:child_process';
 const BASE = process.env.BASE || 'http://127.0.0.1:4173/';
 const DIST = '/home/user/pixel-portfolio/dist/assets';
 const EXEC = '/home/user/.cache/ms-playwright/chromium-1140/chrome-linux/chrome';
-const REPOS = 37;
+// The count is read from the data file rather than hardcoded here: it has already been bumped
+// twice, and a gate pinned to a stale copy of a moving number reports a working app as broken.
+const REPOS = Number(readFileSync('/home/user/pixel-portfolio/src/data/profile.js', 'utf8').match(/repoCount:\s*(\d+)/)[1]);
 mkdirSync('/home/user/shots/fixes', { recursive: true });
 
 const results = [];
@@ -87,12 +89,17 @@ const dom = await page.evaluate((REPOS) => {
     logLine: (log.match(/github repos[^\n]*/) || [null])[0],
     buildsLine: (log.match(/mounting \/projects[^\n]*/) || [null])[0],
     stale35: new RegExp(`(^|[^\\d])35([^\\d]|$)`).test(about),
+    // targeted, not a bare grep for "public": the résumé text itself says "outside the public root"
+    // and "public speaking", and a check that fires on those is a check people switch off.
+    publicClaim:
+      /public repositories on GitHub/i.test(txt) || /PUBLIC REPOS/.test(txt) || /github repos[^\n]*public/i.test(log),
     headingWord: (document.getElementById('projects')?.innerText.match(/\w+ cartridges/) || [null])[0],
   };
 }, REPOS);
-ok('about vitals say 37 on GitHub', dom.vitals === true);
-ok('hero stat badge says 37 REPOS', dom.badge === true);
-ok('system log carries the repo count', dom.logLine === `github repos .................. ${REPOS} public`, dom.logLine);
+ok(`about vitals say ${REPOS} on GitHub`, dom.vitals === true);
+ok(`hero stat badge says ${REPOS} REPOS`, dom.badge === true);
+ok('no label claims a public count', dom.publicClaim === false, dom.publicClaim);
+  ok('system log carries the repo count', dom.logLine === `github repos .................. ${REPOS} total`, dom.logLine);
 ok('system log project count is derived', dom.buildsLine === 'mounting /projects ............ 8 builds', dom.buildsLine);
 ok('projects heading word follows the data', dom.headingWord === 'Eight cartridges', dom.headingWord);
 ok('no stale 35 left in the profile section', dom.stale35 === false);

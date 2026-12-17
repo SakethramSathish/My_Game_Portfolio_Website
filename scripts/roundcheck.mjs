@@ -1,8 +1,8 @@
 /*
  * End-to-end check of this round's four asks, measured in the real page:
  *   1. the boot intro plays on every load and is a beat slower, inside 2-4s
- *   2. the level reads LVL 21
- *   3. the public GitHub repo count (37) reads the same in the vitals, the stat
+ *   2. the level reads LVL 22
+ *   3. the GitHub repo count (48) reads the same in the vitals, the stat
  *      badge, the boot log and the about-section system log
  *   4. every project cover carries its own scene + description
  *
@@ -13,13 +13,16 @@
  * visible (the design's number) and when it left the DOM (padded by WebGL warm-up in
  * a software-rendered browser, which is an environment cost, not a visible one).
  */
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:4173/';
 const EXEC = '/home/user/.cache/ms-playwright/chromium-1140/chrome-linux/chrome';
 /* The one number this round moved. It lives in src/data/profile.js (github.publicRepos);
  * this harness exists to catch a component that stopped reading it. */
-const REPOS = 37;
+// The count is read from the data file rather than hardcoded here: it has already been bumped
+// twice, and a gate pinned to a stale copy of a moving number reports a working app as broken.
+const REPOS = Number(readFileSync('/home/user/pixel-portfolio/src/data/profile.js', 'utf8').match(/repoCount:\s*(\d+)/)[1]);
 
 /* The watch loop also meters the environment: it wants to run every 8ms, so the widest
  * gap between two ticks is how badly this box is stalling timers. The boot's own clock is
@@ -141,9 +144,9 @@ const data = await page.evaluate((REPOS) => {
   return {
     lvl: txt.match(/LVL\s*\d+/g) || [],
     shipCount: txt.includes('SHIP COUNT') ? 'STILL PRESENT' : 'gone',
-    hasVital: txt.includes('PUBLIC REPOS') && txt.includes(`${REPOS} on GitHub`),
+    hasVital: txt.includes('GITHUB REPOS') && txt.includes(`${REPOS} on GitHub`),
     hasBadge: new RegExp(REPOS + String.raw`\s*REPOS`).test(txt),
-    logLine: (txt.match(/github repos \.+ \d+ public/) || [null])[0],
+    logLine: (txt.match(/github repos \.+ \d+ (public|total)/) || [null])[0],   // the word the label moved away from, matched both ways so a revert is caught too
     repoMentions: (txt.match(new RegExp(`${REPOS}[^\n]{0,26}`, 'g')) || []).slice(0, 5),
   };
 }, REPOS);
@@ -274,7 +277,7 @@ console.log(
 );
 await earlyPage.close();
 
-const checks = { earlySkip: early.captured !== null && armed.reactMounted === false && early.mounted && early.honoured && early.captured < early.bootT0 && early.ms < 900, clockOk, visibleOk, noGhost, escPrompt: bootPrompt.up && bootPrompt.esc && !bootPrompt.anyKey, replayOk, lvl: data.lvl.length === 1 && data.lvl[0] === 'LVL 21', noShipCount: data.shipCount === 'gone', repos: data.hasVital && data.hasBadge && data.logLine === `github repos .................. ${REPOS} public`, art: described === ARTFUL };
+const checks = { earlySkip: early.captured !== null && armed.reactMounted === false && early.mounted && early.honoured && early.captured < early.bootT0 && early.ms < 900, clockOk, visibleOk, noGhost, escPrompt: bootPrompt.up && bootPrompt.esc && !bootPrompt.anyKey, replayOk, lvl: data.lvl.length === 1 && data.lvl[0] === 'LVL 22', noShipCount: data.shipCount === 'gone', repos: data.hasVital && data.hasBadge && data.logLine === `github repos .................. ${REPOS} total`, art: described === ARTFUL };
 console.log('\nchecks:', JSON.stringify(checks));
 console.log('console errors:', errors.length ? errors.slice(0, 4) : 'none');
 await browser.close();

@@ -11,15 +11,24 @@
 import { projects } from './projects.js';
 
 /**
- * The GitHub account and its public repo count. This is the one figure that moves
- * without a résumé update, so it lives here as a single number: vitals, the profile
- * stat badge, the boot mount line and the about-section system log all read it, and
- * they cannot drift apart. Bump `publicRepos` only.
+ * The GitHub account and its repo count. This is the one figure that moves without a
+ * résumé update, so it lives here as a single number: vitals, the profile stat badge, the
+ * boot mount line and the about-section system log all read it, and they cannot drift
+ * apart. Bump `repoCount` only.
+ *
+ * The field is `repoCount`, not a "public" count, and no label on the page claims public: it is the
+ * owner's stated total for the account, and the API's public figure is lower than it (45 reported by
+ * api.github.com/users/SakethramSathish on 2026-09-07, private repos not visible there). A recruiter can
+ * open that URL, so a page that contradicts it with the word "public" in the label is a defect you can be
+ * caught in. State the total and drop the qualifier: change the number below and every label stays true,
+ * reintroduce "public" and one of them will not. `fixes.mjs` fails the build if that happens, and it
+ * reads the expected value from this file rather than hardcoding it, because this number has moved three
+ * times and a gate that pins a stale copy of it is worse than no gate.
  */
 export const github = {
   handle: 'SakethramSathish',
   url: 'https://github.com/SakethramSathish',
-  publicRepos: 37,
+  repoCount: 53,
 };
 
 /**
@@ -78,7 +87,7 @@ export const attributes = [
 export const vitals = [
   { label: 'CURRENT BASE', value: 'Bangalore, IN' },
   { label: 'DEGREE', value: 'B.Tech CSE · VIT' },
-  { label: 'PUBLIC REPOS', value: `${github.publicRepos} on GitHub` },
+  { label: 'GITHUB REPOS', value: `${github.repoCount} on GitHub` },
   { label: 'INTERNSHIPS', value: '2 · Anthem, Siemens' },
   { label: 'LANGUAGES', value: 'Python · JS · Dart · SQL' },
   { label: 'RESPONSE TIME', value: '< 24h' },
@@ -102,9 +111,9 @@ export const statBadges = [
   { value: '2', unit: 'INT', label: 'AI internships — Anthem Biosciences, Siemens' },
   { value: '93.3', unit: '%', label: 'analytical accuracy on the HITL vision pipeline' },
   {
-    value: String(github.publicRepos),
+    value: String(github.repoCount),
     unit: 'REPOS',
-    label: `public repositories on GitHub — ${profiledRepos} of them profiled here`,
+    label: `repositories on GitHub — ${profiledRepos} of them profiled here`,
   },
   { value: '3', unit: 'CERT', label: 'IBM GenAI · Google Cloud · Fullstack bootcamp' },
 ];

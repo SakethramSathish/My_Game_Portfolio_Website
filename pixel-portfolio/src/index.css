@@ -614,3 +614,60 @@ html.has-cursor,
       2px 0 0 0 rgba(255, 182, 39, 0.35);
   }
 }
+
+/*
+ * The HUD volume fader, drawn as a stepped strip rather than a glossy slider so it reads as part of a
+ * cabinet: the track is 6px blocks of lit and unlit panel, the thumb is a hard-edged ember key. The
+ * element is 26px tall (the visible track is 8px inside it) because that is the smallest height that is
+ * still a comfortable pointer target in a 58px header.
+ */
+.pxl-fader {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 26px;
+  background: transparent;
+  cursor: pointer;
+}
+.pxl-fader:focus-visible {
+  outline: 2px solid #ff7a1a;
+  outline-offset: 1px;
+}
+/*
+ * The lit run up to `--vol` is what makes the value readable without hunting for the thumb; the ticks
+ * stay under it, so it still looks like a stepped cabinet fader rather than a glossy progress bar.
+ */
+.pxl-fader::-webkit-slider-runnable-track {
+  height: 8px;
+  background: linear-gradient(90deg, rgba(255, 122, 26, 0.62) 0 var(--vol, 20%), rgba(0, 0, 0, 0) var(--vol, 20%) 100%),
+    repeating-linear-gradient(90deg, #3a322a 0 6px, #201c17 6px 12px);
+  border: 1px solid #4a3f34;
+}
+.pxl-fader::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 9px;
+  height: 18px;
+  margin-top: -6px;
+  background: #ff7a1a;
+  border: 1px solid #16130f;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.28);
+}
+.pxl-fader::-moz-range-track {
+  height: 8px;
+  background: linear-gradient(90deg, rgba(255, 122, 26, 0.62) 0 var(--vol, 20%), rgba(0, 0, 0, 0) var(--vol, 20%) 100%),
+    repeating-linear-gradient(90deg, #3a322a 0 6px, #201c17 6px 12px);
+  border: 1px solid #4a3f34;
+}
+.pxl-fader::-moz-range-thumb {
+  width: 9px;
+  height: 18px;
+  border-radius: 0;
+  background: #ff7a1a;
+  border: 1px solid #16130f;
+}
+/* muted at the source (sound off) — the ember key would claim the site is making noise */
+.pxl-fader[data-muted='true']::-webkit-slider-thumb {
+  background: #b0763f;
+}
+.pxl-fader[data-muted='true']::-moz-range-thumb {
+  background: #b0763f;
+}

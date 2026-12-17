@@ -17,10 +17,20 @@ import { compiled } from './music.js';
 
 const AC = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
 
+/**
+ * The site's headline level. One number, because everything audible — every UI cue and both cabinet
+ * tracks — runs through a single master gain, so the HUD fader is a master control rather than a
+ * per-sound setting. The context and the volume control both start here; nothing hardcodes 0.2 twice.
+ */
+export const DEFAULT_VOLUME = 0.2;
+
+const clamp01 = (n) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : null);
+
 export function createAudioEngine() {
   let ctx = null;
   let master = null;
   let music = null;
+  let volume = DEFAULT_VOLUME;
 
   /**
    * A context created outside a user gesture is born `suspended` and Chrome logs
@@ -41,7 +51,7 @@ export function createAudioEngine() {
     if (!ctx) {
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = 0.2;
+      master.gain.value = volume;   // whatever the fader was last set to, including before a context existed
       master.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume?.()?.catch?.(() => {});
@@ -219,6 +229,25 @@ export function createAudioEngine() {
       const p = (on ? ctx.resume?.() : ctx.suspend?.());
       if (p && typeof p.catch === 'function') p.catch(() => {});
     },
+    /**
+     * Master level, 0..1. Returns the level actually stored, so a caller can reflect reality instead of
+     * its own input. It deliberately does NOT touch `ensure()`: setting the fader before a gesture must
+     * stay a number, because a context built outside a user activation is the autoplay warning this
+     * whole file exists to avoid. The value is picked up by `ensure()` when a context does arrive.
+     * Assigning `gain.value` rather than ramping it: automation queued on a suspended context fires the
+     * instant it wakes, so a slider drag done while sound was off would jump the level on enable.
+     */
+    setVolume(v) {
+      const n = clamp01(v);
+      if (n !== null) {
+        volume = n;
+        if (master) master.gain.value = volume;
+      }
+      return volume;
+    },
+    volume: () => volume,
+    /** The level the master is holding right now, for gates and for the readout. */
+    gain: () => (master ? master.gain.value : null),
     /** Loop the cabinet's soundtrack. False means "not yet": no gesture, or sound is off. */
     startMusic,
     stopMusic,

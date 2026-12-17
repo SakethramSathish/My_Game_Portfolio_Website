@@ -17,41 +17,102 @@ export const SECTIONS = [
 /* ----------------------------------------------------------------- sound ui */
 
 export function SoundToggle({ className }) {
-  const { enabled, toggle } = useSound();
+  const { enabled, toggle, play, volume, setVolume } = useSound();
   const setCursor = useCursor();
+  const pct = Math.round(volume * 100);
+  /*
+   * One tick per gesture, not one per input event: a range fires `input` for every pixel of a drag,
+   * and a 660Hz square on each would be a rattle, not feedback. Keyboard gets it on keyup so repeating
+   * an arrow key still clicks once per press the user made.
+   */
+  const tick = () => {
+    if (enabled) play('hover');
+  };
+
   return (
-    <button
-      type="button"
-      onClick={() => {
-        toggle();
-      }}
-      onMouseEnter={() => setCursor('button')}
-      onMouseLeave={() => setCursor('default')}
-      aria-pressed={enabled}
-      aria-label={`Interface sound ${enabled ? 'on' : 'off'}`}
-      data-sound-toggle=""
-      className={cn(
-        // colour must not cross-fade on the ON state: `void` text over a half-painted
-        // ember chip is briefly unreadable, so only the OFF state transitions (hover).
-        'group flex items-center gap-1.5 px-1.5 py-[7px] font-pixel text-[8px] uppercase tracking-[0.12em] sm:gap-2 sm:px-2',
-        enabled ? 'bg-ember text-void' : 'bg-panel2 text-smoke transition-colors hover:text-amber',
-        className
-      )}
-      title="Synthesized UI blips — never auto-plays"
-    >
-      <span className="flex h-[10px] items-end gap-[2px]" aria-hidden="true">
-        {[3, 6, 10].map((h, i) => (
-          <motion.span
-            key={h}
-            className="block w-[2px] bg-current"
-            style={{ height: enabled ? undefined : h }}
-            animate={enabled ? { height: [h * 0.5, h, h * 0.4, h] } : { height: h * 0.5 }}
-            transition={enabled ? { duration: 0.9, repeat: Infinity, delay: i * 0.12 } : { duration: 0.2 }}
+    <span className={cn('group relative inline-flex', className)} data-volume-wrap="">
+      <button
+        type="button"
+        onClick={() => {
+          toggle();
+        }}
+        onMouseEnter={() => setCursor('button')}
+        onMouseLeave={() => setCursor('default')}
+        aria-pressed={enabled}
+        aria-label={`Interface sound ${enabled ? 'on' : 'off'} — volume ${pct} percent`}
+        data-sound-toggle=""
+        className={cn(
+          // colour must not cross-fade on the ON state: `void` text over a half-painted
+          // ember chip is briefly unreadable, so only the OFF state transitions (hover).
+          'flex items-center gap-1.5 px-1.5 py-[7px] font-pixel text-[8px] uppercase tracking-[0.12em] sm:gap-2 sm:px-2',
+          enabled ? 'bg-ember text-void' : 'bg-panel2 text-smoke transition-colors hover:text-amber'
+        )}
+        title="Synthesized UI blips — never auto-plays. Hover for the level."
+      >
+        <span className="flex h-[10px] items-end gap-[2px]" aria-hidden="true">
+          {[3, 6, 10].map((h, i) => (
+            <motion.span
+              key={h}
+              className="block w-[2px] bg-current"
+              style={{ height: enabled ? undefined : h }}
+              animate={enabled ? { height: [h * 0.5, h, h * 0.4, h] } : { height: h * 0.5 }}
+              transition={enabled ? { duration: 0.9, repeat: Infinity, delay: i * 0.12 } : { duration: 0.2 }}
+            />
+          ))}
+        </span>
+        SND·{enabled ? 'ON' : 'OFF'}
+      </button>
+
+      {/*
+       * The fader. Revealed on hover AND on focus-within, because a disclosure that only answers the
+       * pointer is a control a keyboard visitor cannot reach — and once focused, the chip keeps the
+       * panel open on its own, so Tab lands on the slider instead of walking past an invisible field.
+       * The panel is `invisible` rather than `hidden` when closed so it takes no space and holds no
+       * tab stop; there is no gap to cross, because the 6px of breathing room belongs to the panel,
+       * so moving the pointer down never leaves the wrapper and snaps it shut.
+       */}
+      <span
+        className="pointer-events-none absolute right-0 top-full z-40 block w-[156px] pt-1.5 opacity-0 invisible transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 motion-reduce:transition-none"
+        data-volume-panel=""
+      >
+        <span
+          role="group"
+          aria-label="Interface sound volume"
+          className="pointer-events-auto block border border-line bg-panel2 p-2 shadow-[0_8px_22px_rgba(0,0,0,0.55)]"
+        >
+          <span className="mb-2 flex items-baseline justify-between font-pixel text-[7px] uppercase tracking-[0.14em]">
+            <span className="text-smoke">Volume</span>
+            <span className={enabled ? 'text-amber' : 'text-smoke'} data-volume-readout="">
+              {pct}%
+            </span>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+            value={pct}
+            onChange={(e) => setVolume(Number(e.target.value) / 100)}
+            onPointerUp={tick}
+            onKeyUp={tick}
+            aria-label="Interface sound volume"
+            aria-valuetext={`${pct} percent`}
+            data-volume="range"
+            data-muted={enabled ? undefined : "true"}
+            style={{ '--vol': pct + '%' }}
+            className="pxl-fader block w-full"
           />
-        ))}
+          <span className="mt-1 flex justify-between font-mono text-[8px] text-smoke/80" aria-hidden="true">
+            <span>0</span>
+            <span>mute — full</span>
+            <span>100</span>
+          </span>
+          <span className="mt-2 block border-t border-line pt-1.5 font-mono text-[8.5px] leading-snug text-smoke">
+            {enabled ? 'Applies to cues + music.' : 'Saved until sound is on.'}
+          </span>
+        </span>
       </span>
-      SND·{enabled ? 'ON' : 'OFF'}
-    </button>
+    </span>
   );
 }
 

@@ -54,7 +54,7 @@ export default function About() {
                 <div className="relative">
                   <AvatarPortrait className="w-[112px] sm:w-[140px]" />
                   <span className="absolute -bottom-[6px] -right-[6px] bg-ember px-1.5 py-[3px] font-pixel text-[7px] uppercase tracking-[0.1em] text-void">
-                    LVL 21
+                    LVL 22
                   </span>
                 </div>
 

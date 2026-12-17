@@ -14,7 +14,7 @@ const BOOT_LINES = [
   { at: 28, text: 'loading /dev/sakethram.sys', tone: 'dim' },
   { at: 37, text: `mount /projects ..................... ${projects.length} builds`, tone: 'ok' },
   { at: 46, text: 'mount /skills ....................... 6 modules', tone: 'ok' },
-  { at: 50, text: `mount /github ....................... ${github.publicRepos} repos`, tone: 'ok' },
+  { at: 50, text: `mount /github ....................... ${github.repoCount} repos`, tone: 'ok' },
   { at: 55, text: 'mount /campaign_log ................. 2 internships', tone: 'ok' },
   { at: 63, text: 'calibrating CRT geometry ............ done', tone: 'dim' },
   { at: 73, text: 'uplink /contact ..................... ready', tone: 'ok' },

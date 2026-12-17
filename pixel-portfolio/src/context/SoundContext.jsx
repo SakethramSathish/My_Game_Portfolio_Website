@@ -1,10 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { createAudioEngine } from '../utils/audio.js';
+import { createAudioEngine, DEFAULT_VOLUME } from '../utils/audio.js';
 
 const KEY = 'pxl:sound';
+const VKEY = 'pxl:volume';
+const clamp01Store = (raw) => {
+  if (raw === null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : null;
+};
+const readVolume = () => {
+  try {
+    const v = clamp01Store(localStorage.getItem(VKEY));
+    return v === null ? DEFAULT_VOLUME : v;
+  } catch {
+    return DEFAULT_VOLUME; // storage blocked: the shipped default is the answer
+  }
+};
 const SoundCtx = createContext({
   enabled: false,
   canToggle: true,
+  volume: DEFAULT_VOLUME,
+  setVolume: () => {},
   toggle: () => {},
   play: () => {},
   music: () => false,
@@ -17,8 +33,13 @@ const SoundCtx = createContext({
  */
 export function SoundProvider({ children }) {
   const [enabled, setEnabled] = useState(false);
+  const [volume, setVolumeState] = useState(DEFAULT_VOLUME);
   const engineRef = useRef(null);
   const hydrated = useRef(false);
+  // the level to hand a freshly created engine, read at creation time rather than captured in a
+  // callback: the fader can move before any context exists, and the new context must not reset to
+  // the default mid-session just because the user raised it while sound was still off.
+  const volumeRef = useRef(DEFAULT_VOLUME);
 
   useEffect(() => {
     try {
@@ -26,11 +47,17 @@ export function SoundProvider({ children }) {
     } catch {
       /* storage blocked — stay off */
     }
+    const v = readVolume();
+    volumeRef.current = v;
+    setVolumeState(v);
     hydrated.current = true;
   }, []);
 
   const engine = () => {
-    if (!engineRef.current) engineRef.current = createAudioEngine();
+    if (!engineRef.current) {
+      engineRef.current = createAudioEngine();
+      engineRef.current.setVolume?.(volumeRef.current);
+    }
     return engineRef.current;
   };
 
@@ -58,6 +85,25 @@ export function SoundProvider({ children }) {
   );
 
   const musicId = useCallback(() => engine().musicId?.() ?? null, []);
+
+  /*
+   * Level is stored whether or not sound is on, and the engine is only touched if one already
+   * exists — creating one here would be creating an AudioContext off a slider drag with the site
+   * muted, which is precisely the thing `sound.mjs` exists to catch. The persisted value is applied
+   * by `engine()` the first time a real gesture builds the context.
+   */
+  const setVolume = useCallback((next) => {
+    const n = Number(next);
+    const v = Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : volumeRef.current;
+    volumeRef.current = v;
+    setVolumeState(v);
+    try {
+      localStorage.setItem(VKEY, String(v));
+    } catch {
+      /* storage blocked — the level holds for this visit */
+    }
+    engineRef.current?.setVolume?.(v);
+  }, []);
 
   // distinguishes a user flip from a hydration-driven one
   const userToggled = useRef(false);
@@ -90,8 +136,8 @@ export function SoundProvider({ children }) {
   }, [enabled]);
 
   const value = useMemo(
-    () => ({ enabled, toggle, play, music, musicId }),
-    [enabled, toggle, play, music, musicId]
+    () => ({ enabled, toggle, play, music, musicId, volume, setVolume }),
+    [enabled, toggle, play, music, musicId, volume, setVolume]
   );
   return <SoundCtx.Provider value={value}>{children}</SoundCtx.Provider>;
 }

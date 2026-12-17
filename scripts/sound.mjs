@@ -26,11 +26,21 @@ await ctx.addInitScript(() => {
   }
   window.__ctxs = [];
   window.__starts = 0;
+  window.__gains = [];
   const RealAC = window.AudioContext;
   window.AudioContext = class extends RealAC {
     constructor(...a) {
       super(...a);
       window.__ctxs.push(this);
+      // every gain node this page makes, in creation order: the FIRST one is the master, because
+      // ensure() builds it before any cue or music bus. That is how this file checks a *real* level
+      // instead of trusting the app's own readout.
+      const realGain = this.createGain.bind(this);
+      this.createGain = (...ga) => {
+        const g = realGain(...ga);
+        window.__gains.push(g);
+        return g;
+      };
       const real = this.createOscillator.bind(this);
       this.createOscillator = () => {
         const o = real();
@@ -119,6 +129,84 @@ out.reloadOff = await page.evaluate(() => ({
 }));
 out.warnings = [...new Set(warns)];
 
+
+/* --------------------------------------------------------------- volume fader */
+/*
+ * The HUD fader is a named control with a claimed effect, so the gate measures the effect: the actual
+ * gain node's value, not the percentage printed next to it. It also holds the two things a hover
+ * disclosure usually breaks — the closed panel must not sit in the tab order, and moving a volume
+ * slider while the site is MUTED must not conjure an AudioContext into existence.
+ */
+const volState = () =>
+  page.evaluate(() => {
+    const wrap = document.querySelector('[data-volume-wrap]');
+    const panel = wrap?.querySelector('[data-volume-panel]');
+    const input = wrap?.querySelector('input[data-volume="range"]');
+    const cs = panel ? getComputedStyle(panel) : null;
+    let stored = 'blocked';
+    try {
+      stored = localStorage.getItem('pxl:volume');
+    } catch {
+      /* storage blocked */
+    }
+    return {
+      panelVis: cs ? cs.visibility : 'absent',
+      shownToUser: !!(input && input.checkVisibility && input.checkVisibility({ visibilityProperty: true, opacityProperty: false })),
+      input: input ? Number(input.value) : null,
+      readout: wrap?.querySelector('[data-volume-readout]')?.textContent?.trim() ?? null,
+      ariaLabel: input?.getAttribute('aria-label') ?? null,
+      valueText: input?.getAttribute('aria-valuetext') ?? null,
+      stored,
+      contexts: window.__ctxs.length,
+      starts: window.__starts,
+      masterGain: window.__gains.length ? Number(window.__gains[0].gain.value.toFixed(3)) : null,
+    };
+  });
+// fill() is not supported on input[type=range], and React only sees a value pushed through the
+// native setter — assign it the way the browser would and let onChange do the rest.
+const setRange = (v) =>
+  page.evaluate((val) => {
+    const el = document.querySelector('[data-volume-wrap] input[data-volume="range"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(el, String(val));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, v);
+const near = (x, y) => x !== null && x !== undefined && Math.abs(x - y) < 0.002;
+
+out.volClosed = await volState();
+await page.hover('[data-volume-wrap]');
+await page.waitForTimeout(240);
+out.volHover = await volState();
+await setRange(60);
+await page.waitForTimeout(240);
+out.volDragWhileMuted = await volState();
+
+await page.mouse.move(2, 720); // leave the disclosure, then reach it by keyboard only
+await page.waitForTimeout(200);
+await page.locator('[data-sound-toggle]').first().focus();
+await page.waitForTimeout(220);
+out.volFocus = await volState();
+await page.keyboard.press('Tab');
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(220);
+out.volKey = await volState();
+
+await setSound(true); // a gesture: the first AudioContext is allowed to exist now
+await page.waitForTimeout(360);
+out.volAfterEnable = await volState();
+await setRange(30);
+await page.waitForTimeout(240);
+out.volDragWhileOn = await volState();
+
+await page.reload({ waitUntil: 'load' });
+await page.waitForTimeout(4600);
+out.volReload = await volState();
+await page.evaluate(() => localStorage.setItem('pxl:volume', '9'));
+await page.reload({ waitUntil: 'load' });
+await page.waitForTimeout(4600);
+out.volClamp = await volState();
+
 await bar.close();
 console.log(JSON.stringify(out, null, 1));
 
@@ -133,11 +221,28 @@ const verdict = {
   silentWhileOff: out.whileOff.starts === out.rightAfterOff.starts,
   togglesInSync: out.beforeCues.pressed.every((p) => p === 'true') && out.rightAfterOff.pressed.every((p) => p === 'false'),
   offPersisted: out.reloadOff.stored === 'off' && out.reloadOff.contexts === 0 && out.reloadOff.pressed === 'false',
+  volumeClosedAtRest: out.volClosed.panelVis === 'hidden' && out.volClosed.shownToUser === false,
+  volumeRevealedByHover: out.volHover.panelVis === 'visible' && out.volHover.shownToUser === true,
+  volumeRevealedByFocus: out.volFocus.panelVis === 'visible',
+  volumeMutedDragMakesNoContext: out.volDragWhileMuted.contexts === 0 && out.volDragWhileMuted.starts === 0,
+  volumeStoredWhileMuted: out.volDragWhileMuted.stored === '0.6' && out.volDragWhileMuted.readout === '60%',
+  // The readout and the gain node must agree, whatever the sequence of steps got them there:
+  // an assertion pinned to 0.6 was a stale expectation of mine (a Tab+ArrowRight step moved the level
+  // to 0.65 first) and it would break on any change to the step size while proving nothing new.
+  volumeGainMatchesReadout: out.volAfterEnable.masterGain !== null && Math.abs(out.volAfterEnable.masterGain - out.volAfterEnable.input / 100) < 0.002,
+  // and the bug this whole pair exists to catch: a context built after a gesture must start at the
+  // level the user set while muted, not silently reset to the shipped default.
+  volumeLevelSurvivesContextCreation: Math.abs(out.volAfterEnable.masterGain - out.volKey.input / 100) < 0.002,
+  volumeLiveDragMovesGain: near(out.volDragWhileOn.masterGain, 0.3),
+  volumeKeyboardSteps: out.volKey.input === 65 && out.volKey.readout === '65%',
+  volumePersistsAcrossReload: out.volReload.stored === '0.3' && out.volReload.readout === '30%',
+  volumeClampsJunkStorage: out.volClamp.readout === '100%' && out.volClamp.input === 100,
+  volumeSliderIsLabelled: out.volClosed.ariaLabel === 'Interface sound volume' && /percent/.test(out.volClosed.valueText || ''),
   pageErrors: out.pageErrors ?? 'none',
 };
 console.log(JSON.stringify(verdict, null, 1));
 const bad = Object.entries(verdict)
   .filter(([, v]) => v !== true && v !== 'yes' && v !== 'none')
   .map(([k, v]) => `${k} (${JSON.stringify(v)})`);
-console.log(bad.length ? `FAIL:\n - ${bad.join('\n - ')}` : 'PASS — opt-in only, cues only while on, graph parked when off');
+console.log(bad.length ? `FAIL:\n - ${bad.join('\n - ')}` : 'PASS — opt-in only, cues only while on, graph parked when off, the fader moves the real gain');
 process.exitCode = bad.length ? 1 : 0;

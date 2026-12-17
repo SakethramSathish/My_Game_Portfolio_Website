@@ -159,7 +159,7 @@ export const achievements = [
 export const systemLog = [
   'loading skill modules ......... ok',
   `mounting /projects ............ ${projects.length} builds`,
-  `github repos .................. ${github.publicRepos} public`,
+  `github repos .................. ${github.repoCount} total`,
   'verifying internships ......... anthem, siemens',
   'certs index ................... 3 found',
   'contact uplink ................ ready',
